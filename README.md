@@ -127,3 +127,6 @@ CVEs (findings #17 and #18)** — OS packages in the base image and Python packa
 Trivy — are a known open item and are **out of scope** for this overlay-based demonstration; closing
 them requires rebuilding the image on a slimmer/updated base and bumping dependencies, not a Kustomize
 patch.
+
+## How I built this
+I built this lab using Claude Code as a pair programmer. It drafted manifests; I set the goals, ran the cluster and every attack and verification myself, and reviewed each change.
