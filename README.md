@@ -62,14 +62,16 @@ Tigera/Calico operator `v1.42.6`; Python deps `fastapi==0.143.1`, `uvicorn==0.54
 
 ## How to reproduce
 
-**Prerequisites:** `kind`, `kubectl`, and Docker.
+**Prerequisites:** `kind` (v0.33.0 or newer, for the `kindest/node:v1.37.0` image), `kubectl`, and
+Docker with at least 8 GB of memory (three nodes plus two copies of Ollama).
 
 **1. Create the cluster and install the CNI** (default CNI is disabled so Calico can enforce
 NetworkPolicy):
 
 ```bash
 kind create cluster --config cluster/kind-config.yaml        # cluster name: ai-lab
-# Install the Tigera/Calico operator (this lab used operator v1.42.6), then the pinned CRs:
+# Install the Tigera operator v1.42.6 (the version shipped with Calico v3.32.2), then the pinned CRs:
+kubectl create -f https://raw.githubusercontent.com/projectcalico/calico/v3.32.2/manifests/tigera-operator.yaml
 kubectl create -f cluster/custom-resources.yaml
 kubectl get nodes          # wait until all 3 nodes are Ready
 ```
