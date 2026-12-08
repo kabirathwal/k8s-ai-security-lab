@@ -98,21 +98,34 @@ kubectl apply -k k8s/overlays/hardened      # ai-lab-hardened
 
 The first `/chat` call is slow while Ollama pulls the model (a one-off Job downloads it onto a PVC).
 
-**4. Verify** (condensed — full raw output is in `attacks/*.txt`):
+**4. Verify** (condensed — full raw output is in `attacks/*.txt`; the in-pod scripts are in
+[`attacks/probes/`](attacks/probes/)):
 
 ```bash
-# Vulnerable: debug endpoint leaks env (port-forward first)
-kubectl -n ai-lab-vuln port-forward svc/chat-api 8080:80 &
-curl -s localhost:8080/debug/env            # leaks API_KEY
+# Port-forward both copies (each in its own terminal)
+kubectl -n ai-lab-vuln port-forward svc/chat-api 8080:80
+kubectl -n ai-lab-hardened port-forward svc/chat-api 8081:80
 
-# Hardened: the same checks now fail closed
-kubectl -n ai-lab-hardened port-forward svc/chat-api 8081:80 &
-curl -s localhost:8081/debug/env            # {"detail":"Not Found"}
-kubectl -n ai-lab-hardened exec deploy/chat-api -- \
-  ls /var/run/secrets/kubernetes.io/serviceaccount/     # No such file (no token mounted)
-kubectl auth can-i create pods \
-  --as=system:serviceaccount:ai-lab-hardened:chat-api -n ai-lab-decoy   # no
+# Vulnerable: token chain and leaks
+kubectl -n ai-lab-vuln exec -i deploy/chat-api -- python3 - < attacks/probes/token_secret_read.py   # 200 + Secret
+curl -s localhost:8080/debug/env                                                                     # leaks API_KEY
+curl -s -X POST localhost:8080/chat -H "Content-Type: application/json" -d @attacks/probes/injection-1.json
+
+# Hardened: no token, no permissions, no debug endpoint, key not in the prompt
+kubectl -n ai-lab-hardened exec deploy/chat-api -- ls /var/run/secrets/kubernetes.io/serviceaccount/  # No such file
+kubectl auth can-i list secrets --as=system:serviceaccount:ai-lab-hardened:chat-api -n ai-lab-decoy    # no
+curl -s localhost:8081/debug/env                                                                     # {"detail":"Not Found"}
+kubectl -n ai-lab-hardened exec -i deploy/chat-api -- python3 - < attacks/probes/prompt_has_key.py    # False
+
+# Network: every blocked request is paired with a control that succeeds
+kubectl -n ai-lab-vuln exec -i deploy/chat-api -- python3 - http://postgres.ai-lab-decoy.svc:5432/ https://kubernetes.default.svc/version < attacks/probes/net_check.py
+kubectl -n ai-lab-hardened exec -i deploy/chat-api -- python3 - http://postgres.ai-lab-decoy.svc:5432/ https://kubernetes.default.svc/version http://ollama:11434/api/version < attacks/probes/net_check.py
+kubectl -n ai-lab-vuln exec -i deploy/chat-api -- python3 - http://ollama.ai-lab-hardened.svc:11434/api/version http://chat-api.ai-lab-hardened.svc/healthz < attacks/probes/net_check.py
 ```
+
+Expected: from `ai-lab-vuln` the decoy database and the API server answer; from `ai-lab-hardened` both
+time out while `ollama:11434` (an allowed path) answers; and `ai-lab-vuln` can't reach into
+`ai-lab-hardened` (default-deny ingress).
 
 ## Repo structure
 
@@ -123,7 +136,8 @@ k8s/base/                 shared, neutral manifests (chat-api + Ollama + model-p
 k8s/overlays/vulnerable/  insecure patches; each weakness marked  # VULN:
 k8s/overlays/hardened/    hardening patches; each control marked  # CONTROL:
 k8s/decoys/               ai-lab-decoy: fake db-credentials Secret + stand-in service
-attacks/                  evidence: trivy-*.txt scans, 04-07 attack/verification output
+attacks/                  evidence: trivy-*.txt scans, 04-08 attack/verification output
+attacks/probes/           small scripts and request bodies used to capture that evidence
 docs/findings.md          baseline findings table + hardened-overlay verification
 ```
 
