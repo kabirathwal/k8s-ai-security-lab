@@ -10,7 +10,8 @@
 #   #13 no limits            -> resource requests/limits on both workloads
 #   #14 NodePort             -> base Services are ClusterIP and left unpatched
 #   #15 PSA privileged       -> namespace enforces Pod Security "restricted"
-#   #16 no NetworkPolicy     -> default-deny egress + scoped allows; egress to ai-lab-decoy blocked
+#   #16 no NetworkPolicy     -> default-deny ingress + egress, then scoped allows (DNS, chat-api/Job -> ollama,
+#                               ollama -> public internet on 443)
 #   #17,#18 image CVEs       -> NOT closed by an overlay; needs a base-image rebuild + dep bumps (later)
 #   #19 prompt injection     -> PROMPT_INCLUDES_API_KEY stays "false" (base), so the key isn't in the prompt
 apiVersion: kustomize.config.k8s.io/v1beta1
