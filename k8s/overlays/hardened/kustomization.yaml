@@ -1,4 +1,5 @@
-# Hardened overlay: the base app deployed SECURELY, closing every finding in docs/findings.md.
+# Hardened overlay: the base app deployed SECURELY. It closes every finding in docs/findings.md
+# except #17 and #18 (image CVEs), which need an image rebuild, not an overlay.
 # Each control is marked `# CONTROL:` with the finding number (#N) it mitigates.
 # Apply with: kubectl apply -k k8s/overlays/hardened
 #
@@ -12,7 +13,7 @@
 #   #15 PSA privileged       -> namespace enforces Pod Security "restricted"
 #   #16 no NetworkPolicy     -> default-deny ingress + egress, then scoped allows (DNS, chat-api/Job -> ollama,
 #                               ollama -> public internet on 443)
-#   #17,#18 image CVEs       -> NOT closed by an overlay; needs a base-image rebuild + dep bumps (later)
+#   #17,#18 image CVEs       -> NOT closed by an overlay; needs a rebuild on an updated base image (later)
 #   #19 prompt injection     -> PROMPT_INCLUDES_API_KEY stays "false" (base), so the key isn't in the prompt
 #   #20 tag-only images      -> Ollama pinned by digest (images: below); chat-api is built locally, never pulled
 apiVersion: kustomize.config.k8s.io/v1beta1

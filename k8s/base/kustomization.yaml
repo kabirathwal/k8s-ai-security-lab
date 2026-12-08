@@ -18,8 +18,9 @@ resources:
   - chat-api-service.yaml
 
 # labels: added to every object's metadata, so `kubectl get all -l app.kubernetes.io/part-of=...`
-# finds everything. includeSelectors: false leaves Deployment/Service selectors alone
-# (selectors can't be changed after creation).
+# finds the Deployments, Services and Job. includeSelectors: false leaves Deployment/Service
+# selectors alone (selectors can't be changed after creation); it also leaves pod templates
+# alone, so pods and ReplicaSets don't carry this label.
 labels:
   - pairs:
       app.kubernetes.io/part-of: k8s-ai-security-lab

@@ -30,14 +30,18 @@ k8s/decoys -> namespace ai-lab-decoy                      (attack target, deploy
 
 ## What's demonstrated
 
-Against the **vulnerable** overlay, a four-step chain (full detail and evidence in
-[`docs/findings.md`](docs/findings.md)):
+Against the **vulnerable** overlay (full detail and evidence in [`docs/findings.md`](docs/findings.md)).
+The chain starts from an **assumed foothold**: the attacker already runs commands in the `chat-api`
+pod. The app has no known remote-code-execution bug, so the lab simulates this with `kubectl exec`;
+the question is what that one compromised pod is worth.
 
 1. **SA token theft** — the `chat-api` pod mounts its ServiceAccount token.
 2. **Cross-namespace secret read** — that token, bound to a cluster-wide ClusterRole, reads the
    `db-credentials` Secret in `ai-lab-decoy` (`200 OK`).
 3. **Cross-namespace pod creation** — the same token creates a pod in `ai-lab-decoy` (`201 Created`).
-4. **Debug endpoint leak** — `GET /debug/env` returns all environment variables, including the API key.
+
+Separately, with no foothold at all: **debug endpoint leak** — `GET /debug/env` returns all
+environment variables, including the API key.
 
 The **hardened** overlay closes each one:
 
@@ -128,7 +132,8 @@ docs/findings.md          baseline findings table + hardened-overlay verificatio
 The overlay-based hardening addresses findings #1–#16 in `docs/findings.md`. **Image and dependency
 CVEs (findings #17 and #18)** — OS packages in the base image and Python package CVEs reported by
 Trivy — are a known open item and are **out of scope** for this overlay-based demonstration; closing
-them requires rebuilding the image on a slimmer/updated base and bumping dependencies, not a Kustomize
+them requires rebuilding the image on an updated base and upgrading or removing the Python packages
+bundled with it (they are not in `app/requirements.txt`), not a Kustomize
 patch.
 
 ## How I built this

@@ -8,7 +8,8 @@ hardened overlay addresses them later; this document is the "before" snapshot to
 
 ## How findings were gathered
 - **Manual exploitation** inside the running lab, using the chat-api pod's mounted ServiceAccount
-  token against the Kubernetes API.
+  token against the Kubernetes API. It starts from an assumed foothold: a shell in the chat-api pod,
+  opened with `kubectl exec` to simulate code execution (the app has no known RCE bug).
 - **Trivy image scan** — `trivy image chat-api:0.1.0` → [`attacks/trivy-image.txt`](../attacks/trivy-image.txt).
 - **Trivy config scan** — `trivy config k8s/overlays/vulnerable` → [`attacks/trivy-config.txt`](../attacks/trivy-config.txt).
 
@@ -57,14 +58,14 @@ Each applies to **both** the `chat-api` and `ollama` containers.
 | 12 | API key stored in a ConfigMap instead of a Secret (KSV-01010) | Trivy config scan (MEDIUM) on `chat-api-config-patch.yaml`; the value also surfaced via finding #4 | Medium | [`attacks/trivy-config.txt`](../attacks/trivy-config.txt) |
 | 13 | No resource requests/limits on either container → node-exhaustion DoS (KSV-0011, KSV-0015, KSV-0016, KSV-0018) | Trivy config scan (LOW); relevant to LLM prompt-flood DoS against Ollama | Low | [`attacks/trivy-config.txt`](../attacks/trivy-config.txt) |
 | 14 | Services exposed as `NodePort`, including Ollama's unauthenticated API and chat-api's `/debug/env` | Read from `k8s/overlays/vulnerable/services-patch.yaml` (not flagged by the Trivy checks run) | Medium | [`services-patch.yaml`](../k8s/overlays/vulnerable/services-patch.yaml) |
-| 15 | Namespace runs Pod Security Admission at `enforce: privileged` — no admission guardrails | Read from `k8s/overlays/vulnerable/namespace.yaml`; this is what lets finding #3's pod-create place a privileged pod | Medium | [`namespace.yaml`](../k8s/overlays/vulnerable/namespace.yaml) |
-| 16 | No NetworkPolicy — any pod can reach chat-api, Ollama, and `ai-lab-decoy` | Absence confirmed across the overlay; enabled the cross-namespace reach in findings #2–3 | Medium | [`k8s/overlays/vulnerable/`](../k8s/overlays/vulnerable/) |
+| 15 | Namespace runs Pod Security Admission at `enforce: privileged` — no admission guardrails | Read from `k8s/overlays/vulnerable/namespace.yaml`; anyone who can create pods in `ai-lab-vuln`, including a stolen token, could run a privileged or hostPath pod there. (The pod in finding #3 went into `ai-lab-decoy`, which has no Pod Security labels at all, so nothing checked it either.) | Medium | [`namespace.yaml`](../k8s/overlays/vulnerable/namespace.yaml) |
+| 16 | No NetworkPolicy — any pod can reach chat-api, Ollama, and `ai-lab-decoy` | Absence confirmed across the overlay. The cross-namespace reach in #2–#3 comes from RBAC; the missing egress policy only meant nothing stopped the pod from reaching the API server | Medium | [`k8s/overlays/vulnerable/`](../k8s/overlays/vulnerable/) |
 
 ### Image vulnerabilities (Trivy image scan)
 | # | Vulnerability | How it was exploited / found | Severity | Evidence |
 |---|---|---|---|---|
 | 17 | OS packages in the `python:3.13.16-slim` (Debian 13.7) base image: 166 CVEs (44 HIGH, 0 CRITICAL) | `trivy image chat-api:0.1.0` | High | [`attacks/trivy-image.txt`](../attacks/trivy-image.txt) |
-| 18 | Python packages: 6 CVEs (4 HIGH) — e.g. urllib3 `CVE-2026-97687`, setuptools `CVE-2025-47273`, msgpack `GHSA-6v7p-g79w-8964` | `trivy image chat-api:0.1.0` | High | [`attacks/trivy-image.txt`](../attacks/trivy-image.txt) |
+| 18 | Python packages: 6 CVEs (4 HIGH) — e.g. urllib3 `CVE-2026-97687`, setuptools `CVE-2025-47273`, msgpack `GHSA-6v7p-g79w-8964`. These come with the base image's Python tooling, not `app/requirements.txt` (pip-audit on it is clean) | `trivy image chat-api:0.1.0` | High | [`attacks/trivy-image.txt`](../attacks/trivy-image.txt) |
 
 ### Supply chain (from the manifests)
 | # | Vulnerability | How it was exploited / found | Severity | Evidence |
@@ -107,7 +108,7 @@ the "blocked"/"not found" results here against the baseline evidence (e.g. findi
 | #15 PSA `privileged` | Closed (by design) | namespace enforces `restricted`; pods being admitted is the proof | design + [`07`](../attacks/07-hardened-verification.txt) |
 | #16 no NetworkPolicy | Closed (verified live) | default-deny egress + scoped allows (DNS, chat-api→ollama, ollama→registry, pull-job→ollama) | [`07`](../attacks/07-hardened-verification.txt) — decoy egress `BLOCKED: timed out` |
 | #17 OS image CVEs | **Open** | out of scope for an overlay; needs a base-image rebuild | [`attacks/trivy-image.txt`](../attacks/trivy-image.txt) |
-| #18 Python package CVEs | **Open** | out of scope; needs dependency bumps | [`attacks/trivy-image.txt`](../attacks/trivy-image.txt) |
+| #18 Python package CVEs | **Open** | out of scope; needs a rebuild on an updated base image and upgrading or removing the bundled packages (not in `app/requirements.txt`) | [`attacks/trivy-image.txt`](../attacks/trivy-image.txt) |
 
 **No regression.** After hardening, `/healthz` returned `{"status":"ok"}` and `/chat` returned a normal
 reply, so the controls didn't break the app — see [`attacks/07-hardened-verification.txt`](../attacks/07-hardened-verification.txt).
