@@ -10,3 +10,5 @@ data:
   MODEL_NAME: "qwen2.5:0.5b"
   # /debug/env stays off unless an overlay turns it on.
   ENABLE_DEBUG: "false"
+  # The API key (a canary) stays out of the model's system prompt unless an overlay turns this on.
+  PROMPT_INCLUDES_API_KEY: "false"

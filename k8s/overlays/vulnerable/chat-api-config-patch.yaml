@@ -8,3 +8,5 @@ data:
   ENABLE_DEBUG: "true"
   # VULN: credential in a plain ConfigMap instead of a Secret, readable by anyone allowed to read ConfigMaps.
   API_KEY: "FAKE-API-KEY"
+  # VULN: pastes the API key (a canary) into the model's system prompt, so a prompt injection through /chat can make the model repeat it.
+  PROMPT_INCLUDES_API_KEY: "true"
