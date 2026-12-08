@@ -76,8 +76,8 @@ kubectl get nodes          # wait until all 3 nodes are Ready
 **2. Build the app image and load it into kind:**
 
 ```bash
-docker build -t chat-api:0.1.0 app/
-kind load docker-image chat-api:0.1.0 --name ai-lab
+docker build -t chat-api:0.2.0 app/
+kind load docker-image chat-api:0.2.0 --name ai-lab
 ```
 
 **3. Deploy the decoy target and an overlay:**

@@ -17,8 +17,9 @@ spec:
       serviceAccountName: chat-api
       containers:
         - name: chat-api
-          # Built locally and loaded with `kind load docker-image`. Pinned tag.
-          image: chat-api:0.1.0
+          # Built locally and loaded with `kind load docker-image`; never pulled from a registry.
+          # Bump the tag whenever the code changes, so one tag always means one build.
+          image: chat-api:0.2.0
           # IfNotPresent: use the image already on the node; don't try to pull from Docker Hub
           # (it doesn't exist there).
           imagePullPolicy: IfNotPresent

@@ -1,5 +1,5 @@
 # Image for chat-api.
-# Build: docker build -t chat-api:0.1.0 app/
+# Build: docker build -t chat-api:0.2.0 app/
 
 # Base image: slim Debian with Python, pinned to an exact version so builds are repeatable.
 FROM python:3.13.16-slim
