@@ -14,6 +14,7 @@
 #                               ollama -> public internet on 443)
 #   #17,#18 image CVEs       -> NOT closed by an overlay; needs a base-image rebuild + dep bumps (later)
 #   #19 prompt injection     -> PROMPT_INCLUDES_API_KEY stays "false" (base), so the key isn't in the prompt
+#   #20 tag-only images      -> Ollama pinned by digest (images: below); chat-api is built locally, never pulled
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 
@@ -33,3 +34,11 @@ patches:
   - path: chat-api-deployment-patch.yaml
   - path: ollama-deployment-patch.yaml
   - path: ollama-pull-job-patch.yaml
+
+# images: rewrite image references in every object (here: the Ollama Deployment and the pull Job).
+# CONTROL: pin Ollama by digest (#20). A tag can be re-pushed with different contents; a digest
+# is the hash of one exact image (this is the multi-arch index, so it works on amd64 and arm64).
+images:
+  - name: ollama/ollama
+    newTag: 0.40.4
+    digest: sha256:926d40fd6eeeebd346b5c358a63de2a10ec995371cd93dd22f1843200694b1a6

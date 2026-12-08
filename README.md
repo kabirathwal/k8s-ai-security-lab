@@ -56,7 +56,8 @@ hardened-overlay verification section.
 
 kind · Calico CNI · Kustomize · Ollama · FastAPI · Trivy · kubectl
 
-Pinned versions: `python:3.13.16-slim`, `ollama/ollama:0.40.4`, `nginx:1.30.6-alpine` (decoy),
+Versions (image tags; the hardened overlay pins Ollama by digest, and the kind node image is pinned
+by digest): `python:3.13.16-slim`, `ollama/ollama:0.40.4`, `nginx:1.30.6-alpine` (decoy),
 Tigera/Calico operator `v1.42.6`; Python deps `fastapi==0.143.1`, `uvicorn==0.54.0`, `httpx==0.28.1`.
 
 ## How to reproduce

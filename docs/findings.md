@@ -66,6 +66,11 @@ Each applies to **both** the `chat-api` and `ollama` containers.
 | 17 | OS packages in the `python:3.13.16-slim` (Debian 13.7) base image: 166 CVEs (44 HIGH, 0 CRITICAL) | `trivy image chat-api:0.1.0` | High | [`attacks/trivy-image.txt`](../attacks/trivy-image.txt) |
 | 18 | Python packages: 6 CVEs (4 HIGH) — e.g. urllib3 `CVE-2026-97687`, setuptools `CVE-2025-47273`, msgpack `GHSA-6v7p-g79w-8964` | `trivy image chat-api:0.1.0` | High | [`attacks/trivy-image.txt`](../attacks/trivy-image.txt) |
 
+### Supply chain (from the manifests)
+| # | Vulnerability | How it was exploited / found | Severity | Evidence |
+|---|---|---|---|---|
+| 20 | Images referenced by tag only (`ollama/ollama:0.40.4`, `nginx:1.30.6-alpine`), with no digest pin or signature check | Read from the manifests (marked `# VULN:` in the vulnerable overlay; not flagged by the Trivy checks run). A tag can be re-pushed with different contents, and the cluster runs whatever it points to. `chat-api` is built locally and loaded into kind, never pulled from a registry. | Medium | [`kustomization.yaml`](../k8s/overlays/vulnerable/kustomization.yaml) |
+
 ## Evidence index
 | File | What it shows |
 |---|---|

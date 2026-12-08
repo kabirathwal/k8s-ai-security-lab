@@ -21,7 +21,7 @@ spec:
     spec:
       containers:
         - name: ollama
-          # Pinned version, never :latest.
+          # A fixed version tag, never :latest. The hardened overlay also pins the digest.
           image: ollama/ollama:0.40.4
           env:
             # Listen on all interfaces so other pods can reach it through the Service.
