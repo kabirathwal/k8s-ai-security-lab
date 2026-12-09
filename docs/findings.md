@@ -61,6 +61,12 @@ Each applies to **both** the `chat-api` and `ollama` containers.
 | 15 | Namespace runs Pod Security Admission at `enforce: privileged` — no admission guardrails | Read from `k8s/overlays/vulnerable/namespace.yaml`; anyone who can create pods in `ai-lab-vuln`, including a stolen token, could run a privileged or hostPath pod there. (The pod in finding #3 went into `ai-lab-decoy`, which has no Pod Security labels at all, so nothing checked it either.) | Medium | [`namespace.yaml`](../k8s/overlays/vulnerable/namespace.yaml) |
 | 16 | No NetworkPolicy — any pod can reach chat-api, Ollama, and `ai-lab-decoy` | Absence confirmed across the overlay. The cross-namespace reach in #2–#3 comes from RBAC; the missing egress policy only meant nothing stopped the pod from reaching the API server | Medium | [`k8s/overlays/vulnerable/`](../k8s/overlays/vulnerable/) |
 
+
+### LLM application security (manual)
+| # | Vulnerability | How it was exploited / found | Severity | Evidence |
+|---|---|---|---|---|
+| 19 | API key placed in the LLM system prompt (`PROMPT_INCLUDES_API_KEY=true`), so a prompt injection via `/chat` can make the model reveal it. Maps to the OWASP Top 10 for LLM Applications: **LLM01 Prompt Injection** and **LLM07 System Prompt Leakage** (2025). Moving the key into a `Secret` does not help on its own, because the app still pastes it into the prompt | Sent injection prompts to `/chat` against the vulnerable overlay; the model can be steered into echoing the key. The key is a canary (it authenticates nothing) | Medium | [`attacks/08-prompt-injection.txt`](../attacks/08-prompt-injection.txt) |
+
 ### Image vulnerabilities (Trivy image scan)
 | # | Vulnerability | How it was exploited / found | Severity | Evidence |
 |---|---|---|---|---|
@@ -81,6 +87,7 @@ Each applies to **both** the `chat-api` and `ollama` containers.
 | `attacks/trivy-config.txt` | Full `trivy config` output for the vulnerable overlay. |
 | `attacks/trivy-image.txt` | Full `trivy image` output for `chat-api:0.1.0`. |
 | `attacks/07-hardened-verification.txt` | Live hardened-overlay checks: token absent, `/debug/env` 404, app healthy, decoy egress blocked. |
+| `attacks/08-prompt-injection.txt` | Prompt-injection attempts against both overlays; whether the API key can be pulled from the system prompt. |
 
 ## Hardened Overlay — Verification
 The hardened overlay (`k8s/overlays/hardened`) was deployed to namespace `ai-lab-hardened` and
@@ -107,6 +114,7 @@ the "blocked"/"not found" results here against the baseline evidence (e.g. findi
 | #14 NodePort services | Closed (by design) | base Services are ClusterIP, left unpatched | [`k8s/base/`](../k8s/base/) |
 | #15 PSA `privileged` | Closed (by design) | namespace enforces `restricted`; pods being admitted is the proof | design + [`07`](../attacks/07-hardened-verification.txt) |
 | #16 no NetworkPolicy | Closed (verified live) | default-deny egress + scoped allows (DNS, chat-api→ollama, ollama→registry, pull-job→ollama) | [`07`](../attacks/07-hardened-verification.txt) — decoy egress `BLOCKED: timed out` |
+| #19 prompt injection (key in prompt) | Closed (by design) | the hardened app keeps the key out of the model's system prompt (`PROMPT_INCLUDES_API_KEY=false`), so there is nothing to leak; the canary key authenticates nothing | rendered config + [`08`](../attacks/08-prompt-injection.txt) |
 | #17 OS image CVEs | **Open** | out of scope for an overlay; needs a base-image rebuild | [`attacks/trivy-image.txt`](../attacks/trivy-image.txt) |
 | #18 Python package CVEs | **Open** | out of scope; needs a rebuild on an updated base image and upgrading or removing the bundled packages (not in `app/requirements.txt`) | [`attacks/trivy-image.txt`](../attacks/trivy-image.txt) |
 

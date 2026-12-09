@@ -43,6 +43,10 @@ the question is what that one compromised pod is worth.
 Separately, with no foothold at all: **debug endpoint leak** — `GET /debug/env` returns all
 environment variables, including the API key.
 
+And an AI-specific attack: the vulnerable app pastes its API key into the model's system prompt, so a
+**prompt injection** through `/chat` can make the model reveal it (OWASP for LLM apps: LLM01 Prompt
+Injection, LLM07 System Prompt Leakage).
+
 The **hardened** overlay closes each one:
 
 | Attack step | Control in the hardened overlay |
@@ -51,9 +55,10 @@ The **hardened** overlay closes each one:
 | Cross-namespace secret read | **No** ClusterRole/ClusterRoleBinding at all + default-deny-egress NetworkPolicy |
 | Cross-namespace pod creation | same — confirmed by `kubectl auth can-i create pods` → `no` |
 | Debug endpoint leak | `ENABLE_DEBUG=false`; API key moved to a `Secret` |
+| Prompt injection pulling the API key | Hardened app keeps the key out of the model's prompt (`PROMPT_INCLUDES_API_KEY=false`); the key is a canary |
 | (supporting) | restricted `securityContext`, resource limits, ClusterIP (not NodePort), namespace PSA `enforce: restricted` |
 
-See [`docs/findings.md`](docs/findings.md) for the full baseline table (18 findings) and the
+See [`docs/findings.md`](docs/findings.md) for the full baseline table (20 findings) and the
 hardened-overlay verification section.
 
 ## Tech stack
@@ -143,7 +148,7 @@ docs/findings.md          baseline findings table + hardened-overlay verificatio
 
 ## Status / scope
 
-The overlay-based hardening addresses findings #1–#16 in `docs/findings.md`. **Image and dependency
+The overlay-based hardening addresses findings #1–#16, #19 and #20 in `docs/findings.md`. **Image and dependency
 CVEs (findings #17 and #18)** — OS packages in the base image and Python package CVEs reported by
 Trivy — are a known open item and are **out of scope** for this overlay-based demonstration; closing
 them requires rebuilding the image on an updated base and upgrading or removing the Python packages
