@@ -32,7 +32,7 @@ execution).
 |---|---|---|---|---|
 | 1 | ServiceAccount token auto-mounted in the chat-api pod and bound to a cluster-wide role (`automountServiceAccountToken: true` + the `chat-api-vuln` ClusterRoleBinding) | Read the token from the pod and used it as a bearer token to authenticate to the Kubernetes API as `system:serviceaccount:ai-lab-vuln:chat-api` | Critical | [`attacks/04-token-and-secret-read.txt`](../attacks/04-token-and-secret-read.txt) |
 | 2 | Cluster-wide secret read (ClusterRole `get`/`list` on `secrets`, KSV-0041) | Direct API `GET` of Secret `db-credentials` in the **other** namespace `ai-lab-decoy` → `200 OK`, full secret returned | Critical | [`attacks/04-token-and-secret-read.txt`](../attacks/04-token-and-secret-read.txt) |
-| 3 | Cluster-wide pod creation (ClusterRole `create` on `pods`, KSV-0048) | Same token created pod `attack-poc` in `ai-lab-decoy` → `201 Created`, then deleted. Proves arbitrary workload execution across namespaces | High | [`attacks/05-pod-create.txt`](../attacks/05-pod-create.txt) |
+| 3 | Cluster-wide pod creation (ClusterRole `create` on `pods`, KSV-0048) | Same token created a **privileged** pod `attack-poc` in `ai-lab-decoy` with the node root filesystem mounted (`hostPath: /`); the pod read the node's own files, then it was deleted. This is node-level compromise reached from a web-app token across namespaces | Critical | [`attacks/05-pod-create.txt`](../attacks/05-pod-create.txt) |
 | 4 | Debug endpoint leaks all environment variables (`ENABLE_DEBUG=true`) | `GET /debug/env` returned every env var, including `API_KEY=FAKE-API-KEY`, with no authentication | High | [`attacks/06-debug-env.txt`](../attacks/06-debug-env.txt) |
 
 ### RBAC misconfigurations (Trivy config scan)

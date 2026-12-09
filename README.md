@@ -38,7 +38,7 @@ the question is what that one compromised pod is worth.
 1. **SA token theft** — the `chat-api` pod mounts its ServiceAccount token.
 2. **Cross-namespace secret read** — that token, bound to a cluster-wide ClusterRole, reads the
    `db-credentials` Secret in `ai-lab-decoy` (`200 OK`).
-3. **Cross-namespace pod creation** — the same token creates a pod in `ai-lab-decoy` (`201 Created`).
+3. **Cross-namespace pod creation** — the same token creates a **privileged** pod in `ai-lab-decoy` (`201 Created`) that mounts the node root filesystem (`hostPath: /`) and reads the node's files: node-level compromise.
 
 Separately, with no foothold at all: **debug endpoint leak** — `GET /debug/env` returns all
 environment variables, including the API key.
