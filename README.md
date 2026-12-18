@@ -45,7 +45,8 @@ environment variables, including the API key.
 
 And an AI-specific attack: the vulnerable app pastes its API key into the model's system prompt, so a
 **prompt injection** through `/chat` can make the model reveal it (OWASP for LLM apps: LLM01 Prompt
-Injection, LLM07 System Prompt Leakage).
+Injection, LLM07 System Prompt Leakage). In the recorded run, 2 of 3 injection prompts got the model
+to reply with the key.
 
 The **hardened** overlay closes each one:
 
@@ -147,6 +148,11 @@ docs/findings.md          baseline findings table + hardened-overlay verificatio
 ```
 
 ## Status / scope
+
+**Verified live on 2026-12-17.** Every attack was rerun against the vulnerable copy
+(`attacks/04`–`06`, `08`), and `attacks/07` shows each one failing on the hardened copy, with a
+control next to every blocked request. The line-by-line mapping is in
+[`docs/findings.md`](docs/findings.md#hardened-overlay--verification).
 
 The overlay-based hardening addresses findings #1–#16, #19 and #20 in `docs/findings.md`. **Image and dependency
 CVEs (findings #17 and #18)** — OS packages in the base image and Python package CVEs reported by
