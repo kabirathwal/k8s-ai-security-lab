@@ -7,6 +7,11 @@ built from a shared Kustomize base. The point is to demonstrate a realistic Kube
 against the vulnerable deployment and then show how specific, standard controls in the hardened
 overlay close each step. Everything runs locally; all credentials in the repo are fake.
 
+> [!WARNING]
+> Run this only on a throwaway local cluster. The vulnerable overlay grants a cluster-wide role that
+> can read every Secret in the cluster and create pods in any namespace, which is enough to take
+> over a node. Never apply it to a shared or real cluster.
+
 ## Architecture
 
 ```
@@ -132,6 +137,12 @@ kubectl -n ai-lab-vuln exec -i deploy/chat-api -- python3 - http://ollama.ai-lab
 Expected: from `ai-lab-vuln` the decoy database and the API server answer; from `ai-lab-hardened` both
 time out while `ollama:11434` (an allowed path) answers; and `ai-lab-vuln` can't reach into
 `ai-lab-hardened` (default-deny ingress).
+
+**5. Clean up** (removes the whole lab: nodes, workloads and the downloaded model):
+
+```bash
+kind delete cluster --name ai-lab
+```
 
 ## Repo structure
 
