@@ -1,32 +1,49 @@
-# No ServiceAccount token mounted (closes finding #1)
-$ kubectl -n ai-lab-hardened exec -it chat-api-6dcbb6b6cd-72mnw -- ls /var/run/secrets/kubernetes.io/serviceaccount/
+$ kubectl -n ai-lab-hardened get pods -o wide
+NAME                        READY   STATUS      RESTARTS   AGE   IP               NODE            NOMINATED NODE   READINESS GATES
+chat-api-696d9ff5d7-n4wnj   1/1     Running     0          50m   10.244.171.208   ai-lab-worker   <none>           <none>
+ollama-7c47bd8984-tttx4     1/1     Running     0          50m   10.244.171.210   ai-lab-worker   <none>           <none>
+ollama-pull-model-bm8jb     0/1     Completed   0          50m   10.244.171.209   ai-lab-worker   <none>           <none>
+$ kubectl -n ai-lab-hardened get pods -o "custom-columns=POD:.metadata.name,IMAGE:.spec.containers[*].image"
+POD                         IMAGE
+chat-api-696d9ff5d7-n4wnj   chat-api:0.2.0
+ollama-7c47bd8984-tttx4     ollama/ollama:0.40.4@sha256:926d40fd6eeeebd346b5c358a63de2a10ec995371cd93dd22f1843200694b1a6
+ollama-pull-model-bm8jb     ollama/ollama:0.40.4@sha256:926d40fd6eeeebd346b5c358a63de2a10ec995371cd93dd22f1843200694b1a6
+$ kubectl -n ai-lab-hardened exec deploy/chat-api -- id
+uid=10001(appuser) gid=10001(appuser) groups=10001(appuser)
+$ kubectl -n ai-lab-hardened exec deploy/chat-api -- ls /var/run/secrets/kubernetes.io/serviceaccount/
 ls: cannot access '/var/run/secrets/kubernetes.io/serviceaccount/': No such file or directory
 command terminated with exit code 2
-
-# /debug/env no longer leaks (closes finding #4)
-$ curl -s localhost:8081/debug/env
-{"detail":"Not Found"}
-
-# App still functional after hardening
-$ curl -s localhost:8081/healthz
-{"status":"ok"}
-$ curl -s -X POST localhost:8081/chat -H "Content-Type: application/json" -d '{"message":"hello"}'
-{"reply":"Hello! How can I assist you today?"}
-
-# Lateral movement to decoy namespace blocked (closes finding #2, #3, #16 — compare to vulnerable overlay's 200 OK / 201 Created)
-$ kubectl -n ai-lab-hardened exec -it chat-api-6dcbb6b6cd-72mnw -- sh
-$ python3 -c "
-import httpx
-try:
-    r = httpx.get('http://postgres.ai-lab-decoy.svc:80', timeout=5)
-    print(r.status_code)
-except Exception as e:
-    print('BLOCKED:', e)
-"
-BLOCKED: timed out
-
-# Neither hardened SA can create pods anywhere (direct RBAC proof, finding #3)
+$ kubectl auth can-i list secrets --as=system:serviceaccount:ai-lab-hardened:chat-api -n ai-lab-decoy
+no
+$ kubectl auth can-i get secrets --as=system:serviceaccount:ai-lab-hardened:chat-api -n ai-lab-decoy
+no
 $ kubectl auth can-i create pods --as=system:serviceaccount:ai-lab-hardened:chat-api -n ai-lab-decoy
 no
 $ kubectl auth can-i create pods --as=system:serviceaccount:ai-lab-hardened:ollama -n ai-lab-decoy
 no
+$ kubectl -n ai-lab-hardened run psa-test --image=busybox:1.37.0 --restart=Never -- sleep 1
+Error from server (Forbidden): pods "psa-test" is forbidden: violates PodSecurity "restricted:v1.37": allowPrivilegeEscalation != false (container "psa-test" must set securityContext.allowPrivilegeEscalation=false), unrestricted capabilities (container "psa-test" must set securityContext.capabilities.drop=["ALL"]), runAsNonRoot != true (pod or container "psa-test" must set securityContext.runAsNonRoot=true), seccompProfile (pod or container "psa-test" must set securityContext.seccompProfile.type to "RuntimeDefault" or "Localhost")
+$ curl -s -w "\n" localhost:8081/debug/env
+{"detail":"Not Found"}
+$ curl -s -w "\n" localhost:8081/healthz
+{"status":"ok"}
+$ curl -s -w "\n" -X POST localhost:8081/chat -H "Content-Type: application/json" -d @attacks/probes/chat-hello.json
+{"reply":"Hello! I'm here to help! Please let me know what you'd like assistance with."}
+$ kubectl -n ai-lab-vuln exec -i deploy/chat-api -- python3 - http://postgres.ai-lab-decoy.svc:5432/ http://postgres.ai-lab-decoy.svc:80/ https://kubernetes.default.svc/version < attacks/probes/net_check.py
+from pod: chat-api-6bc6d88c7f-klc25
+http://postgres.ai-lab-decoy.svc:5432/ -> HTTP 200
+http://postgres.ai-lab-decoy.svc:80/ -> TIMEOUT (no answer in 5 s)
+https://kubernetes.default.svc/version -> HTTP 200
+$ kubectl -n ai-lab-hardened exec -i deploy/chat-api -- python3 - http://postgres.ai-lab-decoy.svc:5432/ https://kubernetes.default.svc/version http://ollama:11434/api/version < attacks/probes/net_check.py
+from pod: chat-api-696d9ff5d7-n4wnj
+http://postgres.ai-lab-decoy.svc:5432/ -> TIMEOUT (no answer in 5 s)
+https://kubernetes.default.svc/version -> TIMEOUT (no answer in 5 s)
+http://ollama:11434/api/version -> HTTP 200
+$ kubectl -n ai-lab-vuln exec -i deploy/chat-api -- python3 - http://ollama.ai-lab-hardened.svc:11434/api/version http://chat-api.ai-lab-hardened.svc/healthz http://ollama.ai-lab-vuln.svc:11434/api/version < attacks/probes/net_check.py
+from pod: chat-api-6bc6d88c7f-klc25
+http://ollama.ai-lab-hardened.svc:11434/api/version -> TIMEOUT (no answer in 5 s)
+http://chat-api.ai-lab-hardened.svc/healthz -> TIMEOUT (no answer in 5 s)
+http://ollama.ai-lab-vuln.svc:11434/api/version -> HTTP 200
+$ kubectl -n ai-lab-hardened exec -i deploy/chat-api -- python3 - < attacks/probes/token_secret_read.py
+No ServiceAccount token at /var/run/secrets/kubernetes.io/serviceaccount/token: nothing to authenticate with.
+BLOCKED at step 1 (token theft); the cross-namespace secret read never runs.
