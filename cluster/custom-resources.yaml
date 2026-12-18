@@ -5,7 +5,8 @@
 #
 # Apply order:
 #   1. kind create cluster --config cluster/kind-config.yaml
-#   2. install the tigera-operator manifest (matching the version above)
+#   2. kubectl create -f https://raw.githubusercontent.com/projectcalico/calico/v3.32.2/manifests/tigera-operator.yaml
+#      (Calico v3.32.2 ships operator v1.42.6)
 #   3. kubectl create -f cluster/custom-resources.yaml
 
 # This section includes base Calico installation configuration.

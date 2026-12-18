@@ -39,7 +39,11 @@ spec:
             capabilities:
               drop: ["ALL"]                   # CONTROL: drop all capabilities (#11)
           volumeMounts:
-            # Remount the base PVC (base mounts it at /root/.ollama) to the path OLLAMA_MODELS points at.
+            # volumeMounts merge by mountPath, so adding /models alone would keep the base mount at
+            # /root/.ollama too (the same PVC twice). Delete the base mount, then mount the PVC at
+            # the path OLLAMA_MODELS points at.
+            - mountPath: /root/.ollama
+              $patch: delete
             - name: models
               mountPath: /models
             - name: home

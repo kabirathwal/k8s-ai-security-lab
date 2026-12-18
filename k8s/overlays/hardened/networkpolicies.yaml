@@ -1,6 +1,8 @@
-# NetworkPolicies for ai-lab-hardened. These control EGRESS (traffic leaving pods).
-# Model: deny all egress by default, then allow only what's needed. Ingress is left at the
-# namespace default (allowed) so kubectl port-forward and kubelet health probes keep working.
+# NetworkPolicies for ai-lab-hardened. Model: deny all ingress AND egress by default, then
+# allow only the connections the app needs.
+# Health probes and `kubectl port-forward` keep working under default-deny ingress: Kubernetes
+# always allows traffic from a pod's own node (where the kubelet runs the probes), and
+# port-forward is carried by the kubelet and connects to the port from inside the pod.
 # A NetworkPolicy only takes effect where a CNI enforces it; this cluster uses Calico.
 
 # ---------------------------------------------------------------------------
@@ -13,13 +15,28 @@ spec:
   # Empty podSelector = every pod in the namespace.
   podSelector: {}
   # Naming Egress with no egress rules below means "deny all egress".
-  # CONTROL: nothing leaves a pod unless a policy below allows it; blocks the baseline's
-  # token-driven reach into ai-lab-decoy (#16, and the #2/#3 attack path).
+  # CONTROL: nothing leaves a pod unless a policy below allows it: no calls to other
+  # namespaces such as ai-lab-decoy, and no calls to the Kubernetes API server (#16).
   policyTypes:
     - Egress
 
 ---
-# 2. Allow DNS for all pods (needed to resolve Service names like "ollama").
+# 2. Default-deny all ingress for every pod in the namespace.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny-ingress
+spec:
+  podSelector: {}
+  # CONTROL: nothing reaches a pod unless a policy below allows it, so pods in other
+  # namespaces (e.g. a compromised ai-lab-vuln pod) can't call chat-api or the
+  # unauthenticated Ollama API (#16). chat-api gets no ingress allow at all: nothing in the
+  # cluster needs to call it, and port-forward isn't affected.
+  policyTypes:
+    - Ingress
+
+---
+# 3. Allow DNS for all pods (needed to resolve Service names like "ollama").
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -44,7 +61,7 @@ spec:
           port: 53
 
 ---
-# 3. Allow chat-api -> ollama only.
+# 4. Allow chat-api -> ollama only (the sending side).
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -67,7 +84,34 @@ spec:
           port: 11434
 
 ---
-# 4. Allow ollama -> public internet on 443, for `ollama pull` to fetch the model from the registry.
+# 5. Allow chat-api and the pull Job -> ollama (the receiving side). With default-deny on both
+# directions, a connection needs an egress allow on the sender AND an ingress allow here.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-ollama-ingress
+spec:
+  podSelector:
+    matchLabels:
+      app: ollama
+  policyTypes:
+    - Ingress
+  ingress:
+    # CONTROL: only chat-api and the model-pull Job, from this namespace, may call Ollama,
+    # only on 11434 (#16). Two items in `from` mean either source is allowed.
+    - from:
+        - podSelector:
+            matchLabels:
+              app: chat-api
+        - podSelector:
+            matchLabels:
+              app: ollama-pull
+      ports:
+        - protocol: TCP
+          port: 11434
+
+---
+# 6. Allow ollama -> public internet on 443, for `ollama pull` to fetch the model from the registry.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -79,21 +123,23 @@ spec:
   policyTypes:
     - Egress
   egress:
-    # CONTROL: narrow exception for model download. The except blocks carve out the cluster pod
-    # and Service CIDRs, so this rule can reach the internet but NOT ai-lab-decoy or any in-cluster
-    # target (#16). The pod/service CIDRs match cluster/kind-config.yaml.
+    # CONTROL: narrow exception for model download. The except blocks carve out every private
+    # and link-local range, so this rule reaches public internet hosts only: not other pods,
+    # Services, the kind nodes, or machines on your home network (#16).
     - to:
         - ipBlock:
             cidr: 0.0.0.0/0
             except:
-              - 10.244.0.0/16   # pod network (includes ai-lab-decoy pods)
-              - 10.96.0.0/12    # Service ClusterIPs
+              - 10.0.0.0/8       # includes this cluster's pod (10.244.0.0/16) and Service (10.96.0.0/12) ranges
+              - 172.16.0.0/12    # includes the Docker network the kind nodes run on
+              - 192.168.0.0/16   # typical home/office networks
+              - 169.254.0.0/16   # link-local, including cloud metadata endpoints
       ports:
         - protocol: TCP
           port: 443
 
 ---
-# 5. Allow the pull Job -> ollama Service.
+# 7. Allow the pull Job -> ollama Service (the sending side).
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:

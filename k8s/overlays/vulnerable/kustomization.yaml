@@ -6,6 +6,7 @@
 # VULN: no NetworkPolicy, so any pod in any namespace can reach chat-api and Ollama, and they can reach anything.
 # VULN: no resource requests/limits on any pod, so one busy pod can starve the whole node.
 # VULN: images are referenced by tag only, with no digest pinning or signature check, so a re-pushed tag is trusted.
+#       (The hardened overlay pins Ollama by digest.)
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 
